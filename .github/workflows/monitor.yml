@@ -1,0 +1,52 @@
+name: Monitor 999.md
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # каждые 15 минут (GitHub может запускать с опозданием)
+  workflow_dispatch:          # кнопка «Run workflow» для ручного запуска
+
+permissions:
+  contents: write             # чтобы сохранять список уже виденных объявлений
+
+concurrency:
+  group: monitor-999
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install playwright requests
+
+      - name: Check 999.md
+        env:
+          SEARCH_URL: ${{ vars.SEARCH_URL }}        # необязательно: другая ссылка поиска
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MIN_PRICE: ${{ vars.MIN_PRICE }}
+          MAX_PRICE: ${{ vars.MAX_PRICE }}
+          CURRENCY: ${{ vars.CURRENCY }}
+          REQUIRED_WORDS: ${{ vars.REQUIRED_WORDS }}
+          BROWSER_CHANNEL: chrome   # Google Chrome уже установлен на серверах GitHub
+        run: python monitor_999.py --once
+
+      - name: Save seen ads
+        run: |
+          git config user.name "999-monitor"
+          git config user.email "actions@users.noreply.github.com"
+          git add seen_ads.json
+          if git diff --cached --quiet; then
+            echo "Нет изменений"
+          else
+            git commit -m "Update seen ads"
+            git pull --rebase
+            git push
+          fi
